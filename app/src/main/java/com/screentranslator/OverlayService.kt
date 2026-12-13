@@ -77,11 +77,11 @@ class OverlayService : Service() {
 
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED)
             ?: Activity.RESULT_CANCELED
-        val resultData = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val resultData: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
         } else {
             @Suppress("DEPRECATION")
-            intent?.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
+            intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         }
 
         if (resultCode != Activity.RESULT_OK || resultData == null) {
@@ -283,8 +283,8 @@ class OverlayService : Service() {
                 bitmap.recycle()
                 recognizer.close()
 
-                val validBlocks = ocrResult.textBlocks.filter {
-                    it.text.trim().length >= 2 && it.boundingBox != null
+                val validBlocks = ocrResult.textBlocks.filter { block ->
+                    block.text.trim().length >= 2 && block.boundingBox != null
                 }
 
                 if (validBlocks.isEmpty()) {
@@ -293,7 +293,7 @@ class OverlayService : Service() {
                 }
 
                 val texts = validBlocks.map { it.text.replace("\n", " ").trim() }
-                val translationResult = GeminiTranslator.translateBlocks(
+                val resp = GeminiTranslator.translateBlocks(
                     apiKey = apiKey,
                     model = model,
                     targetLang = targetLang,
@@ -301,12 +301,13 @@ class OverlayService : Service() {
                     blocks = texts
                 )
 
-                translationResult.onSuccess { translatedMap ->
-                    renderTranslations(validBlocks.map { it.boundingBox!! }, translatedMap)
-                }.onFailure { err ->
+                val boxes = validBlocks.mapNotNull { it.boundingBox }
+                if (resp.translations != null) {
+                    renderTranslations(boxes, resp.translations)
+                } else {
                     Toast.makeText(
                         this@OverlayService,
-                        "翻譯失敗：${err.message?.take(80)}",
+                        "翻譯失敗：${resp.error?.take(80)}",
                         Toast.LENGTH_LONG
                     ).show()
                 }

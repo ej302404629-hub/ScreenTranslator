@@ -10,6 +10,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
+class TranslateResponse(
+    val translations: Map<Int, String>?,
+    val error: String?
+)
+
 object GeminiTranslator {
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -22,7 +27,7 @@ object GeminiTranslator {
         targetLang: String,
         customPrompt: String,
         blocks: List<String>
-    ): Result> = withContext(Dispatchers.IO) {
+    ): TranslateResponse = withContext(Dispatchers.IO) {
         try {
             val inputJson = JSONObject()
             blocks.forEachIndexed { index, text ->
@@ -61,7 +66,7 @@ object GeminiTranslator {
             client.newCall(request).execute().use { response ->
                 val respStr = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    return@withContext Result.failure(Exception("API 錯誤 (${response.code}):$respStr"))
+                    return@withContext TranslateResponse(null, "API 錯誤 (${response.code}):$respStr")
                 }
 
                 val root = JSONObject(respStr)
@@ -79,16 +84,19 @@ object GeminiTranslator {
                     .trim()
 
                 val translatedJson = JSONObject(rawText)
-                val resultMap = mutableMapOf<Int, String>()
-                translatedJson.keys().forEach { key ->
-                    key.toIntOrNull()?.let { idx ->
+                val resultMap = LinkedHashMap<Int, String>()
+                val keys = translatedJson.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val idx = key.toIntOrNull()
+                    if (idx != null) {
                         resultMap[idx] = translatedJson.optString(key, "")
                     }
                 }
-                Result.success(resultMap)
+                TranslateResponse(resultMap, null)
             }
         } catch (e: Exception) {
-            Result.failure(e)
+            TranslateResponse(null, e.message ?: "未知錯誤")
         }
     }
 }
