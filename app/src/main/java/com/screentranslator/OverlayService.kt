@@ -30,6 +30,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
@@ -80,7 +81,7 @@ class OverlayService : Service() {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
         } else {
             @Suppress("DEPRECATION")
-            intent?.getParcelableExtra(EXTRA_RESULT_DATA)
+            intent?.getParcelableExtra<Intent>(EXTRA_RESULT_DATA)
         }
 
         if (resultCode != Activity.RESULT_OK || resultData == null) {
@@ -134,7 +135,6 @@ class OverlayService : Service() {
         val mpManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         mediaProjection = mpManager.getMediaProjection(resultCode, data)
 
-        // Android 14+ 規定建立 VirtualDisplay 前必須註冊 Callback
         mediaProjection?.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
                 stopSelf()
@@ -158,7 +158,6 @@ class OverlayService : Service() {
         val container = FrameLayout(this).apply {
             visibility = View.GONE
             setOnClickListener {
-                // 點擊任一處清除翻譯覆蓋層
                 removeAllViews()
                 visibility = View.GONE
             }
@@ -264,12 +263,10 @@ class OverlayService : Service() {
         serviceScope.launch {
             isTranslating = true
             try {
-                // 1. 隱藏懸浮球與舊覆蓋層，避免截到上次的翻譯結果
                 overlayContainer?.removeAllViews()
                 overlayContainer?.visibility = View.GONE
                 floatingBtn?.visibility = View.INVISIBLE
 
-                // 等待畫面刷新
                 delay(200)
 
                 val bitmap = captureScreenBitmap()
@@ -281,7 +278,6 @@ class OverlayService : Service() {
                     return@launch
                 }
 
-                // 2. 離線 ML Kit OCR 抓出文字與座標
                 val recognizer = getRecognizer(ocrLang)
                 val ocrResult = runOcr(recognizer, bitmap)
                 bitmap.recycle()
@@ -296,7 +292,6 @@ class OverlayService : Service() {
                     return@launch
                 }
 
-                // 3. 打包送給 Gemini 翻譯
                 val texts = validBlocks.map { it.text.replace("\n", " ").trim() }
                 val translationResult = GeminiTranslator.translateBlocks(
                     apiKey = apiKey,
@@ -354,7 +349,7 @@ class OverlayService : Service() {
         }
     }
 
-    private suspend fun runOcr(recognizer: TextRecognizer, bitmap: Bitmap) =
+    private suspend fun runOcr(recognizer: TextRecognizer, bitmap: Bitmap): Text =
         suspendCancellableCoroutine { cont ->
             recognizer.process(InputImage.fromBitmap(bitmap, 0))
                 .addOnSuccessListener { result -> cont.resume(result) }

@@ -71,7 +71,7 @@ class MainActivity : Activity() {
                 android.R.layout.simple_spinner_dropdown_item,
                 ocrLangLabels
             )
-            val savedLang = prefs.getString(OverlayService.KEY_OCR_LANG, "ja")
+            val savedLang = prefs.getString(OverlayService.KEY_OCR_LANG, "ja") ?: "ja"
             val idx = ocrLangCodes.indexOf(savedLang).coerceAtLeast(0)
             setSelection(idx)
         }
@@ -130,7 +130,6 @@ class MainActivity : Activity() {
             return
         }
 
-        // 1. 檢查通知權限（Android 13+）
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -138,7 +137,6 @@ class MainActivity : Activity() {
             return
         }
 
-        // 2. 檢查懸浮窗權限
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "請先允許「顯示在其他應用程式上層」權限", Toast.LENGTH_LONG).show()
             val intent = Intent(
@@ -149,7 +147,6 @@ class MainActivity : Activity() {
             return
         }
 
-        // 3. 要求螢幕擷取權限
         val mpManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(mpManager.createScreenCaptureIntent(), REQ_MEDIA_PROJECTION)
     }
