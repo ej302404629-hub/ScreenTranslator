@@ -5,6 +5,9 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,8 +29,17 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --no-daemon
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: ScreenTranslator-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ScreenTranslator.apk
+          NOTE="自動建置更新：$(TZ='Asia/Taipei' date +'%Y-%m-%d %H:%M') (Commit: ${GITHUB_SHA::7})"
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest ScreenTranslator.apk --clobber
+            gh release edit latest --notes "$NOTE"
+          else
+            gh release create latest ScreenTranslator.apk \
+              --title "AI 螢幕翻譯 (最新版)" \
+              --notes "$NOTE"
+          fi
